@@ -178,6 +178,7 @@
 </svg>
 <span id="current-date">{{ fmt.short_date(now) }}</span>
 </span>
+<button class="button small theme-toggle" type="button" data-theme-toggle aria-pressed="false">Светлая тема</button>
 <button class="avatar header-avatar" data-action="profile" aria-label="Профиль и пароль" data-avatar>{{ session.user.name[:1] if session.user else "" }}</button>
 <button class="button small" data-action="logout">Выйти</button>
 </div>

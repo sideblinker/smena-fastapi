@@ -2,6 +2,39 @@
 (() => {
   'use strict';
 
+  function animateLoginKeys(card, keys, reducedMotion) {
+    let inView = false;
+    let pressed = null;
+    let nextBeat = null;
+
+    function play() {
+      const choices = keys.filter(key => key !== pressed);
+      const key = choices[Math.floor(Math.random() * choices.length)];
+      pressed?.classList.remove('is-pressed');
+      key.classList.add('is-pressed');
+      pressed = key;
+      nextBeat = window.setTimeout(play, 340 + Math.random() * 380);
+    }
+
+    function syncPlayback() {
+      window.clearTimeout(nextBeat);
+      if (inView && !document.hidden && !reducedMotion.matches) {
+        play();
+      } else {
+        pressed?.classList.remove('is-pressed');
+        pressed = null;
+      }
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      syncPlayback();
+    });
+    observer.observe(card);
+    document.addEventListener('visibilitychange', syncPlayback);
+    reducedMotion.addEventListener('change', syncPlayback);
+  }
+
   const initialize = () => {
     const labelSelector = '.nav-link, .button, .text-button';
 
@@ -69,10 +102,15 @@
       bandsByCard.set(card, bands);
     });
 
-    // На старых браузерах и сенсорных устройствах сохраняется обычная статичная страница.
-    if (!window.matchMedia || !window.requestAnimationFrame || !('PointerEvent' in window)) return;
-    const precisePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+    if (!window.matchMedia) return;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const loginCard = document.querySelector('.auth-story');
+    if (loginCard && window.IntersectionObserver && reducedMotion.addEventListener) {
+      animateLoginKeys(loginCard, bandsByCard.get(loginCard), reducedMotion);
+    }
+
+    if (!window.requestAnimationFrame || !('PointerEvent' in window)) return;
+    const precisePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
     const enabled = () => precisePointer.matches && !reducedMotion.matches && !document.hidden;
     const cards = [...bandCards];
     document.querySelectorAll('.kinetic-word').forEach(word => {

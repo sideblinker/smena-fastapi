@@ -7,6 +7,17 @@
   if (location.hash.startsWith('#setup=')) history.replaceState(null, '', `${location.pathname}${location.search}`);
   const $ = selector => document.querySelector(selector);
   const $$ = selector => [...document.querySelectorAll(selector)];
+  let savedTheme = 'dark';
+  try { savedTheme = localStorage.getItem('smena-theme') || 'dark'; } catch { /* Старый браузер может не предоставлять хранилище. */ }
+  if (document.documentElement) document.documentElement.dataset.theme = savedTheme;
+  function updateThemeToggle() {
+    const light = document.documentElement?.dataset.theme === 'light';
+    const button = $('[data-theme-toggle]');
+    if (button) {
+      button.textContent = light ? 'Тёмная тема' : 'Светлая тема';
+      button.setAttribute('aria-pressed', String(light));
+    }
+  }
   // FastAPI supplies the first page and the state needed by interactive controls.
   // The hosted static edition has no bootstrap and retains its SPA navigation.
   const bootstrapElement = $('#smena-bootstrap');
@@ -242,6 +253,7 @@
     $('#auth-footnote').textContent = setup ? 'Логин администратора: Adilium. Пароль задаёте только вы.' : 'Доступ сотрудникам предоставляет администратор.';
   }
   async function initialize() {
+    updateThemeToggle();
     if (serverRendered && !setupToken) { returnToLogin(); return; }
     if (location.protocol === 'file:') {
       $('#auth-title').textContent = 'Запустите сервер Смены';
@@ -868,6 +880,14 @@
   async function afterUserChange() { await loadUsers(); await loadDashboard(); }
 
   document.addEventListener('click', async event => {
+    const themeToggle = event.target.closest('[data-theme-toggle]');
+    if (themeToggle) {
+      const light = document.documentElement.dataset.theme !== 'light';
+      document.documentElement.dataset.theme = light ? 'light' : 'dark';
+      try { localStorage.setItem('smena-theme', light ? 'light' : 'dark'); } catch { /* Тема действует до закрытия вкладки. */ }
+      updateThemeToggle();
+      return;
+    }
     const viewButton = event.target.closest('button[data-view], a[data-view]');
     if (viewButton) {
       if (serverRendered && viewButton.tagName === 'A') return;
