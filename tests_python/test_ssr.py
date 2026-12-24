@@ -30,7 +30,7 @@ def add_shift(env, user_id, day, note="Рабочая запись"):
     return response.json()["shift"]
 
 
-@pytest.mark.parametrize("view", ["overview", "history", "employees", "calendar", "requests", "reports", "timesheet", "audit"])
+@pytest.mark.parametrize("view", ["overview", "history", "employees", "calendar", "requests", "timesheet", "audit"])
 def test_each_primary_view_renders_without_client_fetches(env, view):
     document = page(env, f"/?view={view}")
     assert re.search(f'<section id="view-{view}"[^>]*>', document)
@@ -115,15 +115,13 @@ def test_leave_requests_are_server_rendered_and_filtered(env):
     assert "Семейная поездка" not in section(page(env, "/?view=requests&status=rejected"), "requests")
 
 
-def test_attendance_reports_and_audit_have_actual_database_values(env):
+def test_attendance_and_audit_have_actual_database_values(env):
     owner = env.employee("calendarworker")
     add_shift(env, owner["id"], 20)
     calendar = section(page(env, f'/?view=calendar&userId={owner["id"]}&month=2026-10'), "calendar")
     assert 'data-date="2026-10-20"' in calendar
     assert "Факт 8 ч 00 мин" in calendar
-    report = section(page(env, f'/?view=reports&userId={owner["id"]}&from=2026-10-20&to=2026-10-20'), "reports")
-    assert 'id="report-hours">8 ч 00 мин' in report
-    assert 'id="report-count">1' in report
+    assert "view-reports" not in calendar
     timesheet = section(page(env, f'/?view=timesheet&userId={owner["id"]}&month=2026-10'), "timesheet")
     assert owner["name"] in timesheet and 'fact-total">8</td>' in timesheet
     audit = section(page(env, "/?view=audit"), "audit")

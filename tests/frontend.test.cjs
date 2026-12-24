@@ -17,15 +17,10 @@ test('reversed history dates stay in the form for changes and manual submit', as
   assert.equal((await emit('history-filter-form', 'submit')).defaultPrevented, false);
 });
 
-test('reports reject reversed or oversized ranges and allow an inclusive 366 days', async () => {
-  const { node, emit } = page();
-  node('report-from').value = '2024-01-01'; node('report-to').value = '2025-01-01';
-  assert.equal((await emit('report-filter-form', 'submit')).defaultPrevented, true);
-  assert.match(node('toast').textContent, /366/);
-  node('report-to').value = '2024-12-31';
-  assert.equal((await emit('report-filter-form', 'submit')).defaultPrevented, false);
-  node('report-from').value = '2025-01-01';
-  assert.equal((await emit('report-filter-form', 'submit')).defaultPrevented, true);
+test('navigation omits reports and retains the timesheet', () => {
+  const html = require('node:fs').readFileSync(require.resolve('../public/index.html'), 'utf8');
+  assert.doesNotMatch(html, /data-view="reports"|id="view-reports"/);
+  assert.match(html, /data-view="timesheet"/);
 });
 
 test('archival date labels use the same UTC+5 as the editor and server', () => {

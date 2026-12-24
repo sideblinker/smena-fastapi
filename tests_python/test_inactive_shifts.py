@@ -35,7 +35,9 @@ def test_disable_requires_finishing_open_shift(env, method, change):
     assert env.request(method, profile, json=change).status_code == 200
     assert env.client.get(profile).json()["user"]["active"] is False
     env.now += 2 * HOUR
-    totals = env.client.get("/api/reports", params={"userId": worker["id"]}).json()["totals"]
+    from backend.routers.shifts import build_report
+    with env.factory() as db:
+        totals = build_report(db, worker["id"], None, None, env.now, "Asia/Qyzylorda")["totals"]
     assert totals["workMs"] == HOUR
     assert totals["breakMs"] == HOUR // 2
 

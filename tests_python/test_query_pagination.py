@@ -90,8 +90,8 @@ def test_employee_search_is_unicode_case_insensitive_and_escapes_wildcards(env):
     "/api/calendar?month=2026-13", "/api/calendar?month=0000-01", "/api/calendar?userId=wrong",
     "/api/timesheet?userId=wrong", "/api/timesheet?month=2026-1", "/api/absence-requests?status=wrong",
     "/api/absence-requests?pageSize=101", "/api/absences?from=2026-02-30", "/api/absences?from=2026-10-30&to=2026-10-01",
-    "/api/reports?from=2026-02-30", "/api/reports?from=2024-01-01&to=2026-01-01",
-    "/api/reports?from=2026-11-01", "/api/export?to=9999-12-31", "/api/export?userId=wrong",
+    "/api/export?from=2026-02-30", "/api/export?from=2024-01-01&to=2026-01-01",
+    "/api/export?from=2026-11-01", "/api/export?to=9999-12-31", "/api/export?userId=wrong",
     "/api/dashboard?userId=wrong", "/api/users/not-an-id", "/api/shifts/not-an-id", "/api/schedules/not-an-id",
 ])
 def test_invalid_query_and_path_values_return_documented_422(env, path):
@@ -112,9 +112,9 @@ def test_invalid_body_owner_is_validated_and_uuid_case_is_canonical(env):
 
 @pytest.mark.parametrize("day", ["0001-01-01", "9999-12-30"])
 def test_valid_report_dates_are_not_limited_by_windows_timestamp(env, day):
-    response = env.client.get("/api/reports", params={"from": day, "to": day})
+    response = env.client.get("/api/export", params={"from": day, "to": day})
     assert response.status_code == 200, response.text
-    assert response.json()["days"] == [{"date": day, "workMs": 0, "breakMs": 0}]
+    assert day in response.text
 
 
 def test_request_pagination_keeps_unfiltered_counts_and_owner_scope(env):

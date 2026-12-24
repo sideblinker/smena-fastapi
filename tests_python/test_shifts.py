@@ -5,6 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import func, select
 
+from backend.routers.shifts import build_report
 from backend.models import AuditLog, Break, Shift
 
 HOUR = 3_600_000
@@ -19,7 +20,7 @@ def added_shift(env, **changes):
 
 
 def test_clock_state_is_persisted_and_finish_closes_open_break(env):
-    env.employee()
+    worker = env.employee()
     env.login("worker")
     start = env.now
     response = env.request("POST", "/api/shifts/start", json={})
@@ -43,7 +44,9 @@ def test_clock_state_is_persisted_and_finish_closes_open_break(env):
     assert env.request("POST", f"/api/shifts/{shift_id}/finish", json={}).status_code == 409
     env.login("worker")
     assert env.client.get("/api/dashboard").json()["shifts"][0] == shift
-    report = env.client.get("/api/reports").json()
+    assert env.client.get("/api/reports").status_code == 404
+    with env.factory() as db:
+        report = build_report(db, worker["id"], None, None, env.now, "Asia/Qyzylorda")
     assert report["totals"]["workMs"] == HOUR * 3 // 2
     assert report["totals"]["breakMs"] == HOUR
     assert report["totals"]["completedShifts"] == 1
@@ -155,15 +158,16 @@ def test_reports_split_night_shift_and_break_at_local_midnight(env):
     start = int(datetime.fromisoformat("2026-10-13T23:00:00+05:00").timestamp() * 1000)
     added_shift(env, startedAt=start, endedAt=start + 3 * HOUR,
                 breaks=[{"startedAt": start + HOUR // 2, "endedAt": start + HOUR * 3 // 2}])
-    report = env.client.get("/api/reports?from=2026-10-13&to=2026-10-14").json()
+    with env.factory() as db:
+        report = build_report(db, env.admin["id"], "2026-10-13", "2026-10-14", env.now, "Asia/Qyzylorda")
     assert report["days"] == [
         {"date": "2026-10-13", "workMs": HOUR // 2, "breakMs": HOUR // 2},
         {"date": "2026-10-14", "workMs": HOUR * 3 // 2, "breakMs": HOUR // 2},
     ]
     assert report["totals"]["workMs"] == 2 * HOUR
     assert report["totals"]["averageMs"] == 2 * HOUR
-    assert env.client.get("/api/reports?from=2026-02-30&to=2026-03-01").status_code == 422
-    assert env.client.get("/api/reports?from=2024-01-01&to=2026-01-01").status_code == 422
+    assert env.client.get("/api/export?from=2026-02-30&to=2026-03-01").status_code == 422
+    assert env.client.get("/api/export?from=2024-01-01&to=2026-01-01").status_code == 422
 
 
 def test_csv_permission_formula_escaping_and_export_audit(env):
@@ -180,7 +184,7 @@ def test_csv_permission_formula_escaping_and_export_audit(env):
     assert result.text.startswith("\ufeff")
     assert "'=HYPERLINK" in result.text
     assert "text/csv" in result.headers["content-type"]
-    assert env.client.get("/api/reports").status_code == 403
+    assert env.client.get("/api/reports").status_code == 404
     env.admin_login()
     assert any(entry["action"] == "report_exported" for entry in env.client.get("/api/audit").json()["entries"])
 
@@ -192,13 +196,14 @@ def test_historical_reports_use_same_fixed_utc5_days_as_editor_and_calendar(env)
     shift = added_shift(env, startedAt=start, endedAt=start + 3 * HOUR,
                         breaks=[{"startedAt": start + HOUR // 2,
                                  "endedAt": start + HOUR * 3 // 2}])
-    response = env.client.get("/api/reports?from=2017-10-13&to=2017-10-14")
-    assert response.status_code == 200, response.text
-    assert response.json()["days"] == [
+    with env.factory() as db:
+        response = build_report(db, env.admin["id"], "2017-10-13", "2017-10-14", env.now, "Asia/Qyzylorda")
+    assert response["days"] == [
         {"date": "2017-10-13", "workMs": HOUR // 2, "breakMs": HOUR // 2},
         {"date": "2017-10-14", "workMs": HOUR * 3 // 2, "breakMs": HOUR // 2},
     ]
-    first_day = env.client.get("/api/reports?from=2017-10-13&to=2017-10-13").json()
+    with env.factory() as db:
+        first_day = build_report(db, env.admin["id"], "2017-10-13", "2017-10-13", env.now, "Asia/Qyzylorda")
     assert first_day["totals"]["workMs"] == HOUR // 2
     history = env.client.get("/api/shifts?from=2017-10-13&to=2017-10-13").json()
     assert [row["id"] for row in history["shifts"]] == [shift["id"]]

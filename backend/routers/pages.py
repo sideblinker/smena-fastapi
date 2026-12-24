@@ -22,11 +22,11 @@ from . import planning, shifts
 
 router = APIRouter(tags=["HTML-страницы"])
 templates = Jinja2Templates(directory=str(ROOT / "backend" / "templates"))
-VIEWS = {"overview": "Обзор", "history": "История смен", "employees": "Сотрудники", "calendar": "Календарь", "requests": "Заявки", "reports": "Отчёты", "timesheet": "Табель", "audit": "Журнал действий"}
+VIEWS = {"overview": "Обзор", "history": "История смен", "employees": "Сотрудники", "calendar": "Календарь", "requests": "Заявки", "timesheet": "Табель", "audit": "Журнал действий"}
 
 
 class PageQuery(ApiModel):
-    view: Literal["overview", "history", "employees", "calendar", "requests", "reports", "timesheet", "audit"] = "overview"
+    view: Literal["overview", "history", "employees", "calendar", "requests", "timesheet", "audit"] = "overview"
     userId: Identifier | None = None
     month: MonthString | None = None
     from_date: DateString | None = Field(default=None, alias="from")
@@ -50,8 +50,6 @@ class PageQuery(ApiModel):
         allowed = {"all", "finished", "active"} if self.view == "history" else {"all", "pending", "approved", "rejected", "cancelled"}
         if self.status is not None and self.status not in allowed:
             raise ValueError("Неизвестный статус для выбранного раздела.")
-        if self.view == "reports" and self.from_date and self.to and (date.fromisoformat(self.to) - date.fromisoformat(self.from_date)).days >= 366:
-            raise ValueError("Выберите период от 1 до 366 дней.")
         return self
 
 
@@ -65,8 +63,8 @@ def home(request: Request, db: Db, query: Annotated[PageQuery, Query()], actor: 
     empty = db.scalar(select(User.id).limit(1)) is None
     session = {"setupRequired": empty and setup_allowed(request), "adminLogin": ADMIN_LOGIN, "user": actor.user if actor else None, "csrfToken": actor.csrf if actor else None, "serverNow": now}
     selected_id = query.userId or (actor.user["id"] if actor else None)
-    values = {"view": query.view, "userId": selected_id, "page": query.page, "pageSize": query.pageSize, "month": query.month or today[:7], "from": query.from_date or (today[:7] + "-01" if query.view == "reports" else ""), "to": query.to or (today if query.view == "reports" else ""), "status": query.status or ("pending" if query.view == "requests" and is_admin else "all"), "search": query.search, "includeArchived": query.includeArchived, "scope": query.scope}
-    context = {"request": request, "session": session, "is_admin": is_admin, "can": can, "view": query.view, "view_names": VIEWS, "userId": selected_id, "filters": values, "now": now, "today": today, "fmt": fmt, "users": [], "dashboard": None, "overview": None, "history": None, "employees": None, "calendar": None, "requests": None, "timesheet": None, "team": None, "report": None, "audit": None, "pending_count": 0}
+    values = {"view": query.view, "userId": selected_id, "page": query.page, "pageSize": query.pageSize, "month": query.month or today[:7], "from": query.from_date or "", "to": query.to or "", "status": query.status or ("pending" if query.view == "requests" and is_admin else "all"), "search": query.search, "includeArchived": query.includeArchived, "scope": query.scope}
+    context = {"request": request, "session": session, "is_admin": is_admin, "can": can, "view": query.view, "view_names": VIEWS, "userId": selected_id, "filters": values, "now": now, "today": today, "fmt": fmt, "users": [], "dashboard": None, "overview": None, "history": None, "employees": None, "calendar": None, "requests": None, "timesheet": None, "team": None, "audit": None, "pending_count": 0}
 
     def navigation(target):
         params = {"view": target}
@@ -84,7 +82,7 @@ def home(request: Request, db: Db, query: Annotated[PageQuery, Query()], actor: 
         require_own(actor, selected_id)
         if query.view in {"employees", "audit"}:
             require_admin(actor)
-        if query.view in {"reports", "timesheet"}:
+        if query.view == "timesheet":
             require_permission(actor, "view_reports")
         selected = get_user(db, selected_id)
         context["users"] = [public_user(db, user) for user in db.scalars(select(User).order_by(User.master.desc(), User.name, User.id))] if is_admin else [actor.user]
@@ -105,9 +103,7 @@ def home(request: Request, db: Db, query: Annotated[PageQuery, Query()], actor: 
             context["requests"] = planning.list_requests(request, db, actor, status=values["status"], page=query.page, pageSize=query.pageSize)
         elif query.view == "timesheet":
             context["timesheet"] = planning.timesheet(request, db, actor, user_id="all" if query.scope == "all" else selected_id, month=values["month"])
-        elif query.view == "reports":
-            context["report"] = shifts.reports(request, db, actor, userId=selected_id, from_date=values["from"], to=values["to"])
         elif query.view == "audit":
             context["audit"] = list_audit(db, actor, AuditListQuery(page=query.page, pageSize=query.pageSize), now)
-    context["bootstrap"] = {key: context[key] for key in ("session", "users", "dashboard", "view", "userId", "history", "employees", "calendar", "requests", "timesheet", "team", "report", "audit", "filters")}
+    context["bootstrap"] = {key: context[key] for key in ("session", "users", "dashboard", "view", "userId", "history", "employees", "calendar", "requests", "timesheet", "team", "audit", "filters")}
     return templates.TemplateResponse(request=request, name="app.html", context=context, headers={"Cache-Control": "no-store"})

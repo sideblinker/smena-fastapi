@@ -29,10 +29,10 @@
     track_time: ['Учёт рабочего времени', 'Начинать и завершать свою смену, отмечать перерывы'],
     edit_own_profile: ['Изменение профиля', 'Редактировать своё имя, должность и отдел'],
     edit_own_shifts: ['Добавление и удаление своих смен', 'Добавлять и удалять собственные записи. Исправлять свои смены можно всегда'],
-    view_reports: ['Просмотр отчётов', 'Видеть итоги своего рабочего времени'],
-    export_reports: ['Экспорт CSV', 'Скачивать отчёты о своём времени']
+    view_reports: ['Просмотр табеля', 'Видеть итоги своего рабочего времени'],
+    export_reports: ['Экспорт CSV', 'Скачивать историю смен в CSV']
   };
-  const viewNames = { overview: 'Обзор', history: 'История смен', calendar: 'Календарь', requests: 'Заявки', employees: 'Сотрудники', reports: 'Отчёты', timesheet: 'Табель', audit: 'Журнал действий' };
+  const viewNames = { overview: 'Обзор', history: 'История смен', calendar: 'Календарь', requests: 'Заявки', employees: 'Сотрудники', timesheet: 'Табель', audit: 'Журнал действий' };
   const requestLabels = { pending: 'На рассмотрении', approved: 'Одобрена', rejected: 'Отклонена', cancelled: 'Отменена' };
   const absenceLabels = { vacation: 'Отпуск', day_off: 'Отгул', other: 'Другое отсутствие' };
   const dayLabels = { upcoming: 'По графику', not_started: 'Не начата', working: 'В работе', break: 'Перерыв', finished: 'Завершена', missed: 'Не отмечена' };
@@ -47,7 +47,7 @@
   let users = [], dashboard = { user: null, schedule: null, shifts: [] }, selectedUserId = null;
   let view = 'overview', offset = 0, mutationBusy = false, refreshBusy = false, connected = true;
   let toastTimeout, editingEmployeeId = null, editingShift = null, scheduleUserId = null, confirmCallback = null;
-  let reportRequest = 0, dashboardRequest = 0, breakSequence = 0;
+  let dashboardRequest = 0, breakSequence = 0;
   let calendarData = null, calendarRequest = 0, calendarDay = null;
   let teamData = null, teamRequest = 0, teamFilter = 'all';
   let timesheetData = null, timesheetRequest = 0, timesheetReady = false, absenceUserId = null;
@@ -85,7 +85,6 @@
         const from = $('#history-from').value, to = $('#history-to').value;
         if (from && to && from > to) throw new Error('Дата начала должна быть не позже даты окончания.');
       }
-      if (form.id === 'report-filter-form') validateRange($('#report-from').value, $('#report-to').value);
       return true;
     } catch (error) { notify(error.message, true); return false; }
   }
@@ -213,7 +212,7 @@
   function showAuth() {
     $$('dialog[open]').forEach(dialog => dialog.close());
     confirmCallback = null;
-    dashboardRequest += 1; reportRequest += 1;
+    dashboardRequest += 1;
     calendarRequest += 1; teamRequest += 1; timesheetRequest += 1;
     requestsRequest += 1; absenceRequests = null; requestDecision = null;
     calendarData = null; teamData = null; timesheetData = null; calendarDay = null; timesheetReady = false; shiftCache.clear();
@@ -225,11 +224,10 @@
     $('#requests-badge').textContent = ''; $('#requests-badge').hidden = true; $('#requests-badge').removeAttribute('aria-label');
     $('#requests-filter').value = 'all'; planningFeedback('#requests-feedback');
     $('#requests-list').setAttribute('aria-busy', 'false');
-    ['#employees-table', '#history-table', '#recent-shifts', '#report-table', '#audit-table', '#timeline', '#week-chart', '#team-stats', '#team-live-members', '#team-live-filters', '#selected-user', '#day-detail-body', '#permission-options', '#shift-breaks', '#schedule-weekdays'].forEach(selector => $(selector).replaceChildren());
+    ['#employees-table', '#history-table', '#recent-shifts', '#audit-table', '#timeline', '#week-chart', '#team-stats', '#team-live-members', '#team-live-filters', '#selected-user', '#day-detail-body', '#permission-options', '#shift-breaks', '#schedule-weekdays'].forEach(selector => $(selector).replaceChildren());
     ['#selected-name', '#selected-meta', '#profile-login', '#profile-role', '#day-detail-person', '#absence-person', '#schedule-person', '#confirm-title', '#confirm-text', '#confirm-error', '#week-total'].forEach(selector => { $(selector).textContent = ''; });
     $$('[data-account-name], [data-account-role], [data-avatar]').forEach(element => { element.textContent = ''; });
     $$('dialog form').forEach(form => form.reset());
-    ['#report-hours', '#report-count', '#report-average'].forEach(selector => { $(selector).textContent = '—'; });
     ['#stat-today', '#stat-week', '#stat-month'].forEach(selector => { $(selector).innerHTML = statTime(0); });
     $('#stat-breaks').textContent = '0 мин'; $('#timer').textContent = '00:00:00';
     $('#calendar-person').textContent = 'План, факт и время для отдыха.';
@@ -275,7 +273,6 @@
     if (serverRendered) { navigatePage('overview', {}, { replace: true }); return; }
     $('#auth-form').reset(); $('#auth-error').textContent = '';
     if (isAdmin()) await loadUsers(); else users = [session.user];
-    $('#report-from').value = dateKey(monthStart(now())); $('#report-to').value = dateKey(now());
     $('#calendar-month').value = dateKey(now()).slice(0, 7); $('#timesheet-month').value = dateKey(now()).slice(0, 7);
     $('#timesheet-scope').value = isAdmin() ? 'all' : 'selected';
     $('#requests-filter').value = isAdmin() ? 'pending' : 'all';
@@ -427,27 +424,16 @@
     if (!from || !to || from > to) throw new Error('Укажите даты: начало периода должно быть не позже окончания.');
     if ((dayFromKey(to) - dayFromKey(from)) / DAY >= 366) throw new Error('Выберите период не длиннее 366 дней.');
   }
-  async function loadReport() {
-    if (!can('view_reports')) return;
-    const from = $('#report-from').value, to = $('#report-to').value; validateRange(from, to);
-    const request = ++reportRequest;
-    const report = await api(`/api/reports?${queryForUser({ from, to })}`);
-    if (request !== reportRequest || !session.user) return;
-    $('#report-hours').textContent = readable(report.totals.workMs); $('#report-count').textContent = report.totals.completedShifts; $('#report-average').textContent = readable(report.totals.averageMs);
-    $('#report-caption').textContent = `${dateFormatter.format(dayFromKey(from))} — ${dateFormatter.format(dayFromKey(to))} · UTC+5`;
-    const days = report.days.filter(day => day.workMs > 0 || day.breakMs > 0);
-    $('#report-table').innerHTML = days.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Дата</th><th>Отработано</th><th>Перерывы</th></tr></thead><tbody>${days.map(day => `<tr><td>${escapeHTML(day.date)}</td><td class="table-duration">${readable(day.workMs)}</td><td>${readable(day.breakMs)}</td></tr>`).join('')}</tbody></table></div>` : emptyState('В этом периоде пока тихо', 'Выберите другие даты или начните первую смену.');
-  }
-  async function exportReport(historyExport = false) {
+  async function exportHistory() {
     const shifts = sortedShifts();
     const defaultHistoryStart = serverRendered ? dateKey(dayStart(now()) - 365 * DAY) : (shifts.length ? dateKey(Math.max(shifts.at(-1).startedAt, dayStart(now()) - 365 * DAY)) : dateKey(monthStart(now())));
-    const from = historyExport ? ($('#history-from').value || defaultHistoryStart) : $('#report-from').value;
-    const to = historyExport ? ($('#history-to').value || dateKey(now())) : $('#report-to').value;
+    const from = $('#history-from').value || defaultHistoryStart;
+    const to = $('#history-to').value || dateKey(now());
     validateRange(from, to);
     const blob = await api(`/api/export?${queryForUser({ from, to })}`, { binary: true });
     const url = URL.createObjectURL(blob), link = document.createElement('a');
     link.href = url; link.download = `smena-${from}-${to}.csv`; document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000); notify('CSV-отчёт скачан.');
+    setTimeout(() => URL.revokeObjectURL(url), 1000); notify('Файл CSV скачан.');
   }
   function planningFeedback(selector, message = '', error = false) {
     const element = $(selector); element.textContent = message; element.classList.toggle('is-error', error);
@@ -738,7 +724,7 @@
     $('#audit-table').innerHTML = data.entries.length ? `<div class="table-wrap"><table class="data-table audit-table"><thead><tr><th>Дата и время</th><th>Пользователь</th><th>Действие</th><th>Подробности</th></tr></thead><tbody>${data.entries.map(entry => `<tr><td>${fullFormatter.format(numericTime(entry.createdAt))}</td><td>${escapeHTML(entry.actorName || 'Система')}</td><td>${escapeHTML(actions[entry.action] || entry.action)}</td><td><details><summary>${escapeHTML(entry.targetType === 'user' ? (users.find(user => String(user.id) === String(entry.targetId))?.name || 'Сотрудник') : entry.targetType === 'shift' ? 'Изменения смены' : 'Подробнее')}</summary><pre>${auditDetails(entry)}</pre></details></td></tr>`).join('')}</tbody></table></div>` : emptyState('Журнал пока пуст', 'Изменения появятся здесь автоматически.');
   }
   async function setView(name) {
-    if (!viewNames[name] || (!isAdmin() && ['employees', 'audit'].includes(name)) || (['reports', 'timesheet'].includes(name) && !can('view_reports'))) name = 'overview';
+    if (!viewNames[name] || (!isAdmin() && ['employees', 'audit'].includes(name)) || (name === 'timesheet' && !can('view_reports'))) name = 'overview';
     if (serverRendered) { navigatePage(name); return; }
     const previousView = view;
     view = name;
@@ -753,7 +739,6 @@
     if (name === 'calendar') await loadCalendar();
     if (name === 'requests') await loadRequests();
     if (name === 'timesheet') await loadTimesheet();
-    if (name === 'reports') await loadReport();
     if (name === 'audit') await loadAudit();
   }
   async function refresh() {
@@ -774,7 +759,6 @@
         if (view === 'employees') await loadTeamStatus({ quiet: true });
         if (view === 'calendar') await loadCalendar({ quiet: true });
         if (view === 'timesheet') await loadTimesheet({ quiet: true });
-        if (view === 'reports') await loadReport();
         return;
       }
       if (!latest.user) { session = latest; showAuth(); return; }
@@ -782,10 +766,9 @@
         session = latest; showAuth(); await enterApp(); return;
       }
       session = latest; renderAccount();
-      if ((!isAdmin() && ['employees', 'audit'].includes(view)) || (['reports', 'timesheet'].includes(view) && !can('view_reports'))) await setView('overview');
+      if ((!isAdmin() && ['employees', 'audit'].includes(view)) || (view === 'timesheet' && !can('view_reports'))) await setView('overview');
       if (isAdmin()) await loadUsers();
       await loadDashboard();
-      if (view === 'reports' && !$('dialog[open]') && !$('#report-filter-form').contains(document.activeElement) && $('#report-from').value && $('#report-to').value && $('#report-from').value <= $('#report-to').value && dayFromKey($('#report-to').value) - dayFromKey($('#report-from').value) < 366 * DAY) await loadReport();
       if (view === 'audit') await loadAudit();
       await refreshPlanning();
     } catch (error) {
@@ -869,11 +852,10 @@
       navigatePage(targetView || view, { ...(targetView === 'calendar' ? { month: $('#calendar-month').value } : {}) });
       return;
     }
-    selectedUserId = id; $('#selected-user').value = String(id); reportRequest += 1;
+    selectedUserId = id; $('#selected-user').value = String(id);
     shiftCache.clear(); resetCalendarView(); invalidateTimesheet();
     await loadDashboard();
     if (targetView) await setView(targetView);
-    else if (view === 'reports') await loadReport();
     else if (view === 'calendar') await loadCalendar();
     else if (view === 'timesheet') await loadTimesheet();
   }
@@ -945,7 +927,7 @@
         }, true);
       }
       if (action === 'profile') openProfile();
-      if (action === 'logout') await mutate(async () => { await api('/api/logout', { method: 'POST', body: {} }); session.user = null; selectedUserId = null; dashboardRequest += 1; reportRequest += 1; $$('dialog[open]').forEach(dialog => dialog.close()); await initialize(); });
+      if (action === 'logout') await mutate(async () => { await api('/api/logout', { method: 'POST', body: {} }); session.user = null; selectedUserId = null; dashboardRequest += 1; $$('dialog[open]').forEach(dialog => dialog.close()); await initialize(); });
       if (action === 'start') await mutate(async () => { await api('/api/shifts/start', { method: 'POST', body: { userId: selectedUserId } }); await loadDashboard(); }, 'Смена началась. Хорошего рабочего дня!');
       if (action === 'pause' || action === 'resume') { const active = activeShift(); if (active) await mutate(async () => { await api(`/api/shifts/${encodeURIComponent(active.id)}/${action}`, { method: 'POST', body: {} }); await loadDashboard(); }, action === 'pause' ? 'Перерыв начался. Рабочий таймер приостановлен.' : 'Перерыв завершён. Продолжаем работу.'); }
       if (action === 'finish') {
@@ -961,8 +943,7 @@
         $('#history-from').value = ''; $('#history-to').value = ''; $('#history-status').value = 'all';
         if (serverRendered) navigatePage('history', { from: null, to: null, status: null }); else renderHistory();
       }
-      if (action === 'export-history') await exportReport(true);
-      if (action === 'export-report') await exportReport();
+      if (action === 'export-history') await exportHistory();
       if (action === 'refresh-audit') await loadAudit();
       if (action === 'add-user') openEmployee();
       if (action === 'edit-user') openEmployee(id);
@@ -1144,10 +1125,6 @@
   window.addEventListener('afterprint', () => { document.body.classList.remove('printing-timesheet'); });
   $('#history-filter-form')?.addEventListener('submit', event => {
     if (serverRendered && !validatePageFilter(event.currentTarget)) event.preventDefault();
-  });
-  $('#report-filter-form').addEventListener('submit', async event => {
-    if (serverRendered) { if (!validatePageFilter(event.currentTarget)) event.preventDefault(); return; }
-    event.preventDefault(); try { await loadReport(); } catch (error) { notify(error.message, true); }
   });
   ['#history-from', '#history-to', '#history-status'].forEach(selector => $(selector).addEventListener('change', event => {
     if (serverRendered) submitPageFilter(event.target, { from: $('#history-from').value, to: $('#history-to').value, status: $('#history-status').value });

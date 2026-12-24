@@ -126,10 +126,6 @@
 <svg class="icon">
 <use href="#i-users"/>
 </svg>Сотрудники</a>
-        <a class="nav-link{% if view == 'reports' %} active{% endif %}" data-view="reports" href="{{ nav_url('reports') }}" data-permission="view_reports"{% if not can("view_reports") %} hidden{% endif %}>
-<svg class="icon">
-<use href="#i-chart"/>
-</svg>Отчёты</a>
         <a class="nav-link{% if view == 'timesheet' %} active{% endif %}" data-view="timesheet" href="{{ nav_url('timesheet') }}" data-permission="view_reports"{% if not can("view_reports") %} hidden{% endif %}>
 <svg class="icon">
 <use href="#i-grid"/>
@@ -424,54 +420,6 @@
 </form>
 <div id="employees-table">{% if employees %}{% include "employees.html" %}{% endif %}</div>
 </div>
-</section>
-      <section id="view-reports" class="section-view"{% if view != 'reports' %} hidden{% endif %}>
-<div class="page-heading">
-<div>
-<div class="eyebrow">ОТ ЗАПИСЕЙ К РЕЗУЛЬТАТАМ</div>
-<h1>Отчёты <em>по времени.</em>
-</h1>
-<p>Итоги рабочего времени за выбранный период.</p>
-</div>
-<button class="button dark" data-action="export-report" data-permission="export_reports"{% if not can("export_reports") %} hidden{% endif %}>
-<svg class="icon">
-<use href="#i-download"/>
-</svg>Скачать CSV</button>
-</div>
-<form id="report-filter-form" class="card report-filter server-filter-form" method="get" action="/">{{ hidden_filters("reports") }}<div class="field">
-<label for="report-from">С даты</label>
-<input type="date" id="report-from" name="from" value="{{ filters["from"] }}" required>
-</div>
-<div class="field">
-<label for="report-to">По дату</label>
-<input type="date" id="report-to" name="to" value="{{ filters.to }}" required>
-</div>
-<button class="button" type="submit">Показать</button>
-</form>
-<div class="report-grid">
-<article class="card report-card">
-<div class="stat-label">Отработано</div>
-<div class="report-number" id="report-hours">{{ fmt.readable(report.totals.workMs) if report else "—" }}</div>
-<div class="stat-note">Без учёта перерывов</div>
-</article>
-<article class="card report-card">
-<div class="stat-label">Завершено смен</div>
-<div class="report-number" id="report-count">{{ report.totals.completedShifts if report else "—" }}</div>
-<div class="stat-note">За выбранный период</div>
-</article>
-<article class="card report-card">
-<div class="stat-label">Средняя смена</div>
-<div class="report-number" id="report-average">{{ fmt.readable(report.totals.averageMs) if report else "—" }}</div>
-<div class="stat-note">По завершённым сменам</div>
-</article>
-</div>
-<article class="card table-card">
-<div class="card-header">
-<h2>Учёт по дням</h2>
-<span class="card-subtitle" id="report-caption">Казахстан · UTC+5</span>
-</div>
-<div id="report-table">{% if report %}{% include "report.html" %}{% endif %}</div>
-</article>
 </section>
       <section id="view-audit" class="section-view"{% if view != 'audit' %} hidden{% endif %}>
 <div class="page-heading">

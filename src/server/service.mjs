@@ -518,12 +518,11 @@ async function routeTime(request, context, actor, url, path, method, now) {
     if (!changed(results[0])) fail(409, 'SHIFT_CONFLICT', 'Смена изменена в другом окне или пересекается с другой сменой. Обновите данные.');
     return response({ shift: await publicShift(db, await shiftRow(db, s.id)) });
   }
-  if (method === 'GET' && ['/api/reports','/api/export'].includes(path)) {
-    requirePermission(actor, path === '/api/export' ? 'export_reports' : 'view_reports');
+  if (method === 'GET' && path === '/api/export') {
+    requirePermission(actor, 'export_reports');
     const userId = url.searchParams.get('userId') || actor.user.id; requireOwn(actor, userId);
     const user = await userRow(db, userId); const schedule = await getSchedule(db, userId);
     const report = await buildReport(db, userId, url.searchParams, now, schedule.timezone);
-    if (path === '/api/reports') return response(report);
     const quote = (value) => {
       let result = String(value);
       if (/^[\s\uFEFF]*[=+\-@]/.test(result) || /^[\t\r\n]/.test(result)) result = "'" + result;
@@ -787,7 +786,7 @@ function validDate(value) {
     fail(400, 'VALIDATION', 'Дата должна быть в формате ГГГГ-ММ-ДД.');
   return value;
 }
-async function buildReport(db, userId, params, now, timezone) {
+export async function buildReport(db, userId, params, now, timezone) {
   const today = localDay(now, timezone);
   const from = validDate(params.get('from') || today.slice(0,7) + '-01'); const to = validDate(params.get('to') || today);
   const fromUTC = Date.parse(from + 'T00:00:00Z'); const toUTC = Date.parse(to + 'T00:00:00Z');

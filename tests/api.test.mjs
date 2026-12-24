@@ -1,3 +1,4 @@
+import { buildReport } from '../src/server/service.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -113,7 +114,7 @@ test('mutations require exact origin and CSRF token including malformed unicode'
 
 test('employees cannot read or change other accounts, schedules, rights or admin data', async (t) => {
   const f = await fixture(t); const a = await f.employee('alice'); const b = await f.employee('boris');
-  for (const path of ['/api/users', '/api/audit', '/api/dashboard?userId='+b.user.id, '/api/schedules/'+b.user.id, '/api/reports?userId='+b.user.id])
+  for (const path of ['/api/users', '/api/audit', '/api/dashboard?userId='+b.user.id, '/api/schedules/'+b.user.id, '/api/export?userId='+b.user.id])
     assert.equal((await a.call(path)).status, 403, path);
   assert.equal((await a.call('/api/users/'+a.user.id, 'PATCH', {permissions:['edit_own_shifts']})).status, 403);
   assert.equal((await a.call('/api/profile', 'PATCH', {role:'admin'})).status, 400);
@@ -127,7 +128,7 @@ test('admin manages rights, profiles, schedules, archive and login reset', async
   let result = await f.admin.call('/api/users/'+id,'PATCH',{name:'Новое имя',department:'IT',position:'Разработчик',permissions:[]});
   assert.equal(result.status,200); assert.deepEqual(result.data.user.permissions,[]);
   assert.equal((await e.call('/api/shifts/start','POST',{})).status,403);
-  assert.equal((await e.call('/api/reports')).status,403);
+  assert.equal((await e.call('/api/reports')).status,404);
   result = await f.admin.call('/api/schedules/'+id,'PUT',{startTime:'22:00',endTime:'06:00',breakMinutes:30,weekdays:[1,2,3,7],timezone:'Asia/Qyzylorda'});
   assert.equal(result.status,200); assert.equal(result.data.schedule.startTime,'22:00');
   assert.deepEqual(result.data.schedule.weekdays,[1,2,3,7]);
@@ -164,7 +165,7 @@ test('timers survive sessions, calculate breaks and prevent duplicate actions', 
   f.setNow(start+2.5*HOUR); result = await e.call('/api/shifts/'+id+'/finish','POST',{}); assert.equal(result.status,200);
   assert.equal(result.data.shift.breaks[1].endedAt,start+2.5*HOUR);
   assert.equal((await e.call('/api/shifts/'+id+'/finish','POST',{})).status,409);
-  result = await e.call('/api/reports?from=2026-10-15&to=2026-10-15');
+  result = {data: await buildReport(f.db, e.user.id, new URLSearchParams('from=2026-10-15&to=2026-10-15'), f.now, 'Asia/Qyzylorda')};
   assert.equal(result.data.totals.workMs,1.5*HOUR); assert.equal(result.data.totals.breakMs,HOUR); assert.equal(result.data.totals.completedShifts,1);
   const otherSession = f.client(); await otherSession.call('/api/login','POST',{username:'employee',password:PASSWORD});
   assert.equal((await otherSession.call('/api/dashboard')).data.shifts[0].id,id);
@@ -289,11 +290,11 @@ test('reports split overnight shifts and overnight breaks in Qyzylorda timezone'
   const result = await f.admin.call('/api/shifts','POST',{userId:f.adminUser.id,startedAt:start,endedAt:start+3*HOUR,
     breaks:[{startedAt:start+0.5*HOUR,endedAt:start+1.5*HOUR}],note:'Ночная смена'});
   assert.equal(result.status,201);
-  const report = (await f.admin.call('/api/reports?from=2026-10-13&to=2026-10-14')).data;
+  const report = await buildReport(f.db, f.adminUser.id, new URLSearchParams('from=2026-10-13&to=2026-10-14'), f.now, 'Asia/Qyzylorda');
   assert.deepEqual(report.days,[{date:'2026-10-13',workMs:0.5*HOUR,breakMs:0.5*HOUR},{date:'2026-10-14',workMs:1.5*HOUR,breakMs:0.5*HOUR}]);
   assert.equal(report.totals.workMs,2*HOUR); assert.equal(report.totals.averageMs,2*HOUR);
-  assert.equal((await f.admin.call('/api/reports?from=2026-02-30&to=2026-03-01')).status,400);
-  assert.equal((await f.admin.call('/api/reports?from=2024-01-01&to=2026-01-01')).status,400);
+  assert.equal((await f.admin.call('/api/export?from=2026-02-30&to=2026-03-01')).status,400);
+  assert.equal((await f.admin.call('/api/export?from=2024-01-01&to=2026-01-01')).status,400);
 });
 
 test('CSV requires explicit export right and escapes spreadsheet formulas', async (t) => {

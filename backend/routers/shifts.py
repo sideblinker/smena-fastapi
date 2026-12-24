@@ -37,7 +37,6 @@ from backend.schemas.shifts import (
     AuditResponse,
     DashboardResponse,
     EmptyAction,
-    ReportResponse,
     ShiftCreate,
     ShiftDelete,
     ShiftResponse,
@@ -295,17 +294,6 @@ def build_report(db, user_id, from_date, to_date, now, timezone):
         "completedShifts": completed_count,
         "averageMs": (completed_work * 2 + completed_count) // (2 * completed_count) if completed_count else 0,
     }, "serverNow": now}
-
-
-@router.get("/reports", response_model=ReportResponse, summary="Отчёт за диапазон дат")
-def reports(request: Request, db: Db, actor: CurrentActor, userId: Identifier | None = None,
-            from_date: Annotated[DateString | None, Query(alias="from")] = None, to: DateString | None = None):
-    require_permission(actor, "view_reports")
-    user_id = userId or actor.user["id"]
-    require_own(actor, user_id)
-    get_user(db, user_id)
-    schedule = get_schedule(db, user_id)
-    return build_report(db, user_id, from_date, to, now_ms(request), schedule["timezone"])
 
 
 def _csv_quote(value):
